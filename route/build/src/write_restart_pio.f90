@@ -171,6 +171,7 @@ CONTAINS
   USE globalData,    ONLY: simDatetime    ! previous and current model time
   USE globalData,    ONLY: runMode        ! run options: standalone or cesm-coupling
   USE io_rpointfile, ONLY: io_rpfile
+  USE thermal_pio,   ONLY: thermal_restart_write
 
   implicit none
   ! output variables
@@ -189,6 +190,9 @@ CONTAINS
   if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
 
   call write_state_nc(rfileout, pioFileDescState, ierr, cmessage)
+  if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
+
+  call thermal_restart_write(ierr, cmessage)
   if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
 
   if (trim(runMode)=='cesm-coupling') then

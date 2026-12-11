@@ -188,7 +188,9 @@ DATATYPES = \
     popMetadat.f90 \
     histVars_data.f90 \
     historyFile.f90 \
-    allocation.f90
+    allocation.f90 \
+    thermal/eccc_lake_hydro.f90 \
+    thermal/thermal_state.f90
 # define utilities
 UTILS = \
     hydraulic.f90 \
@@ -211,11 +213,13 @@ IO = \
     read_streamSeg.f90 \
     write_streamSeg.f90 \
     standalone/read_runoff.f90 \
+    thermal/thermal_io.f90 \
     standalone/get_basin_runoff.f90 \
     standalone/read_remap.f90 \
     io_rpointfile.f90 \
     read_restart.f90 \
     pio_decomp_data.f90 \
+    thermal/thermal_pio.f90 \
     write_simoutput_pio.f90 \
     write_restart_pio.f90
 # CORE
@@ -225,6 +229,8 @@ CORE = \
     accum_runoff.f90 \
     basinUH.f90 \
     water_balance.f90 \
+    thermal/stream_temp.f90 \
+    thermal/thermal_interface.f90 \
     lake_route.f90 \
     irf_route.f90 \
     kwt_route.f90 \

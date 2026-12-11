@@ -15,6 +15,9 @@ USE process_remap_module, ONLY: basin2reach     ! remap HRU variable to reach fo
 USE process_remap_module, ONLY: basin2reach_mass! remap HRU variable to reach for mass concentration
 USE basinUH_module,       ONLY: IRF_route_basin ! perform UH convolution for basin routing
 USE tracer_module,        ONLY: constituent_rch ! constituent routing per segment
+USE thermal_state,        ONLY: is_thermal_sim  ! thermal simulation flag
+USE thermal_io,           ONLY: thermal_map_reach_forcing
+USE thermal_interface,    ONLY: thermal_step_rch
 
 implicit none
 
@@ -40,7 +43,8 @@ CONTAINS
                        RCHSTA_out,     &  ! inout: reach state data structure
                        gage_obs_data,  &  ! inout: gauge data
                        ierr, message,  &  ! output: error control
-                       enforce_min_runoff) ! optional input: true->enforce min. runoff, false->allow any runoff (e.g., negative)
+                       enforce_min_runoff, & ! optional input: true->enforce min. runoff, false->allow any runoff (e.g., negative)
+                       is_mainstem)       ! optional input: true->mainstem call, false->tributary call
    ! Details:
    ! Given HRU (basin) runoff, perform hru routing (optional) to get reach runoff, and then channel routing
    ! This routine is called from each distributed core
@@ -75,6 +79,7 @@ CONTAINS
    integer(i4b),                    intent(out)   :: ierr                 ! error code
    character(len=strLen),           intent(out)   :: message              ! error message
    logical(lgt),       optional   , intent(in)    :: enforce_min_runoff   ! enforce minimum threshold runoff or not
+   logical(lgt),       optional   , intent(in)    :: is_mainstem          ! true if called for mainstem
    ! local variables
    character(len=strLen)                          :: cmessage             ! error message of downwind routine
    real(dp)                                       :: qobs                 ! observed discharge at a time step and site
@@ -87,6 +92,7 @@ CONTAINS
    integer(i4b)                                   :: ix,jx                ! loop index
    integer(i4b), allocatable                      :: reach_ix(:)
    logical(lgt)                                   :: enfrc_min_ro         ! local variable of enforce_min_runoff
+   logical(lgt)                                   :: is_main_loc          ! local variable of is_mainstem
    integer(i4b), parameter                        :: no_mod=0
    integer(i4b), parameter                        :: direct_insert=1
 
@@ -96,6 +102,10 @@ CONTAINS
   enfrc_min_ro = .true.
   if (present(enforce_min_runoff))then
     enfrc_min_ro = enforce_min_runoff
+  end if
+  is_main_loc = .false.
+  if (present(is_mainstem)) then
+    is_main_loc = is_mainstem
   end if
 
   ! number of reaches to be processed
@@ -244,6 +254,9 @@ CONTAINS
      end do
    endif
 
+   call thermal_map_reach_forcing(is_main_loc, ixRchProcessed, NETOPO_in, ierr, cmessage)
+   if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
+
    ! 3. subroutine: river reach routing
    do ix=1,size(routeMethods)
      if (.not. allocated(rch_routes(ix)%rch_route)) then
@@ -261,7 +274,8 @@ CONTAINS
                         RCHSTA_out,               &  ! inout: reach state data structure
                         RCHFLX_out,               &  ! inout: reach flux data structure
                         ierr, cmessage,           &  ! output: error controls
-                        ixRchProcessed)              ! optional input: indices of reach to be routed
+                        ixRchProcessed,           &  ! optional input: indices of reach to be routed
+                        is_main_loc)                 ! optional input: mainstem flag
      if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
    end do
 
@@ -279,7 +293,8 @@ CONTAINS
                            RCHSTA_out,           & ! inout: reach state data structure
                            RCHFLX_out,           & ! inout: reach flux data structure
                            ierr,message,         & ! output: error control
-                           ixSubRch)               ! optional input: subset of reach indices to be processed
+                           ixSubRch,             & ! optional input: subset of reach indices to be processed
+                           is_mainstem)            ! optional input: mainstem flag
 
     USE perf_mod,          ONLY: t_startf,t_stopf    ! timing start/stop
     USE lake_route_module, ONLY: lake_route          ! lake route module
@@ -307,7 +322,9 @@ CONTAINS
     integer(i4b),          intent(out)                :: ierr                 ! error code
     character(*),          intent(out)                :: message              ! error message
     integer(i4b),          intent(in), optional       :: ixSubRch(:)          ! subset of reach indices to be processed
+    logical(lgt),          intent(in), optional       :: is_mainstem          ! true if called for mainstem
     ! local variables
+    logical(lgt)                                      :: is_main_loc          ! local mainstem flag
     character(len=strLen)                             :: cmessage             ! error message for downwind routine
     logical(lgt),                      allocatable    :: doRoute(:)           ! logical to indicate which reaches are processed
     integer(i4b)                                      :: idxRoute             ! routing method index
@@ -319,6 +336,8 @@ CONTAINS
     integer(i4b)                                      :: ix                   ! loop indices stream order
 
     ierr=0; message='route_network/'
+    is_main_loc = .false.
+    if (present(is_mainstem)) is_main_loc = is_mainstem
 
     select case(idRoute)
       case(accumRunoff);           idxRoute = idxSUM
@@ -366,7 +385,7 @@ CONTAINS
 !$OMP          shared(RCHSTA_out)                       & ! data structure shared
 !$OMP          shared(RCHFLX_out)                       & ! data structure shared
 !$OMP          shared(rch_route)                        & ! routing object shared
-!$OMP          shared(ix,idxRoute)                      & ! indices shared
+!$OMP          shared(ix,idxRoute,is_main_loc)          & ! indices shared
 !$OMP          firstprivate(nTrib)
       do iTrib = 1,nTrib
         do iSeg = 1,river_basin(ix)%branch(iTrib)%nRch
@@ -378,7 +397,8 @@ CONTAINS
                             NETOPO_in,     & ! input: reach topology data structure
                             RPARAM_in,     & ! input: reach parameter data structure
                             RCHFLX_out,    & ! inout: reach flux data structure
-                            ierr,cmessage)   ! output: error control
+                            ierr,cmessage, & ! output: error control
+                            is_main_loc)     ! optional input: mainstem flag
           else
             call rch_route%route(jSeg,           & ! input: array indices
                                  T0,T1,          & ! input: start and end of the time step
@@ -397,6 +417,10 @@ CONTAINS
                                  RCHSTA_out,    & ! inout: reach state data structure
                                  RCHFLX_out,    & ! inout: reach flux data structure
                                  ierr, message)   ! output: error control
+            if(ierr/=0) call handle_err(ierr, trim(message)//trim(cmessage))
+          end if
+          if (is_thermal_sim .and. idxRoute/=idxSUM) then
+            call thermal_step_rch(is_main_loc, jSeg, idxRoute, NETOPO_in, RPARAM_in, RCHFLX_out, ierr, cmessage)
             if(ierr/=0) call handle_err(ierr, trim(message)//trim(cmessage))
           end if
         end do ! reach index

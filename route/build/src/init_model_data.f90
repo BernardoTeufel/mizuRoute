@@ -366,6 +366,8 @@ CONTAINS
   USE globalData, ONLY: initHvars              ! status of history variabiable data initialization
   USE globalData, ONLY: isColdStart            ! initial river state - cold start (T) or from restart file (F)
   USE write_simoutput_pio, ONLY: hVars         ! history variable data
+  USE thermal_io,          ONLY: thermal_init_lakes_and_states
+  USE thermal_pio,         ONLY: thermal_restart_read
 
   implicit none
   ! Argument variables:
@@ -619,6 +621,13 @@ CONTAINS
     call mpi_restart(pid, nNodes, comm, ierr, cmessage)
     if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
   endif
+
+  call thermal_init_lakes_and_states(ierr, cmessage)
+  if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
+  if (.not. isColdStart) then
+    call thermal_restart_read(trim(restart_dir)//trim(fname_state_in), ierr, cmessage)
+    if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
+  end if
 
  END SUBROUTINE init_state_data
 

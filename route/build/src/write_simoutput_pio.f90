@@ -15,6 +15,8 @@ USE histVars_data,  ONLY: histVars
 USE io_rpointfile,  ONLY: io_rpfile
 USE ascii_utils,    ONLY: lower
 USE pio_utils
+USE thermal_pio,    ONLY: thermal_pio_new_file, thermal_pio_output, &
+                          thermal_pio_init_hist, thermal_pio_close_all
 
 implicit none
 type(histVars), save            :: hVars                 !
@@ -101,6 +103,9 @@ CONTAINS
       end if
 
     end if
+
+    call thermal_pio_new_file(createNewFile, ierr, cmessage)
+    if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
 
  END SUBROUTINE main_new_file
 
@@ -248,6 +253,9 @@ CONTAINS
      call hVars%refresh()
 
    end if
+
+   call thermal_pio_output(writeHistory, hVars%timeVar, histTimeStamp_offset, ierr, cmessage)
+   if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
 
  END SUBROUTINE output
 
@@ -414,6 +422,8 @@ CONTAINS
        call hist_gage%closeNC()
      end if
    end if
+
+   call thermal_pio_close_all()
  END SUBROUTINE
 
  ! *********************************************************************
@@ -449,6 +459,9 @@ CONTAINS
      call hist_gage%openNC(ierr, message)
      if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
    end if
+
+   call thermal_pio_init_hist(ierr, cmessage)
+   if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
 
  END SUBROUTINE init_histFile
 

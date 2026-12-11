@@ -1128,6 +1128,7 @@ CONTAINS
   ! routing driver
   USE main_route_module, ONLY: main_route   ! routing driver
   USE water_balance,     ONLY: comp_global_wb ! water balance check over the entire domain
+  USE thermal_io,        ONLY: thermal_comm_outlet ! thermal tributary-mainstem MPI exchange
 
   ! Details:
   ! Reaches/HRUs assigned to master proc include BOTH small tributaries and mainstem. Reaches/HRUs assigned to other procs includ ONLY tributaries
@@ -1228,7 +1229,8 @@ CONTAINS
                   RCHSTA_trib(ix1:ix2),   &  ! inout: reach state data structure
                   gage_obs_data_trib, &  ! inout: gage obs data for tributary reaches
                   ierr, cmessage,     &  ! output: error control
-                  enfrc_min_ro)          ! optional input: flag to enforce minimum basin runoff input to runoffMin [m3/s]
+                  enfrc_min_ro,       &  ! optional input: flag to enforce minimum basin runoff input to runoffMin [m3/s]
+                  is_mainstem=.false.)   ! optional input: tributary routing
   if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
   call t_stopf ('route/tributary-route')
 
@@ -1249,6 +1251,9 @@ CONTAINS
                              local_ix_comm,       & ! input: local reach indices per proc (dimension size depends on procs )
                              gather,              & ! input: communication type
                              ierr, cmessage)
+    if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
+
+    call thermal_comm_outlet(ierr, cmessage)
     if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
 
     if (onRoute(kinematicWaveTracking)) then
@@ -1305,7 +1310,8 @@ CONTAINS
                       RCHSTA_trib(1:nRch_mainstem+nTribOutlet),  &  ! inout: reach state data structure
                       gage_obs_data_main,      &  ! inout: gage obs data for mainstem reaches
                       ierr, cmessage,          &  ! output: error control
-                      enfrc_min_ro)               ! optional input: flag to enforce minimum basin runoff input to runoffMin [m3/s]
+                      enfrc_min_ro,            &  ! optional input: flag to enforce minimum basin runoff input to runoffMin [m3/s]
+                      is_mainstem=.true.)         ! optional input: mainstem routing
       if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
 
       call t_stopf ('route/mainstem_route')
@@ -1361,6 +1367,7 @@ CONTAINS
   USE globalData, ONLY: basinSolute_trib  ! HRU consitunet holder for tributary
   USE public_var, ONLY: is_lake_sim       ! logical whether or not lake should be simulated
   USE public_var, ONLY: tracer            ! logical whether or not tracer is on
+  USE thermal_io, ONLY: thermal_scatter_forcing ! scatter HRU thermal forcing
 
   implicit none
   ! argument variables
@@ -1452,6 +1459,9 @@ CONTAINS
                           ierr, cmessage)
     if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
   end if
+
+  call thermal_scatter_forcing(ierr, cmessage)
+  if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
 
  END SUBROUTINE scatter_runoff
 

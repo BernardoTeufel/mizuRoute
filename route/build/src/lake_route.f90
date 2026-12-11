@@ -10,6 +10,7 @@ USE public_var,    ONLY: desireId        ! ID or reach where detailed reach stat
 USE public_var,    ONLY: pi              ! parameter: pi value of 3.14159265359_dp
 USE globalData,    ONLY: isColdStart     ! parameter: restart flag
 USE water_balance, ONLY: comp_reach_wb   ! routine: compute water balance error
+USE thermal_interface, ONLY: thermal_pre_lake, thermal_post_lake
 
 implicit none
 integer(i4b),parameter :: endorheic=0
@@ -30,7 +31,8 @@ CONTAINS
                         NETOPO_in,  &    ! input: reach topology data structure
                         RPARAM_in,  &    ! input: reach parameter data strcuture
                         RCHFLX_out, &    ! inout: reach flux data structure
-                        ierr, message)   ! output: error control
+                        ierr, message, & ! output: error control
+                        is_mainstem)     ! optional input: mainstem flag
 
     USE globalData, ONLY: iTime               ! current model time step
     USE globalData, ONLY: simDatetime         ! previous and current model time
@@ -53,7 +55,9 @@ CONTAINS
     type(STRFLX), intent(inout)              :: RCHFLX_out(:)  ! Reach fluxes for decomposed domains
     integer(i4b), intent(out)                :: ierr           ! error code
     character(*), intent(out)                :: message        ! error message
-    ! Local variables:
+    logical(lgt), intent(in), optional       :: is_mainstem    ! true if called for mainstem
+    ! Local variables
+    logical(lgt)                             :: is_main_loc    ! local mainstem flag:
     logical(lgt)                             :: verbose        ! check details of variables
     real(dp)                                 :: q_upstream     ! total discharge at top of the reach being processed
     integer(i4b)                             :: nUps           ! number of upstream segment
@@ -80,6 +84,8 @@ CONTAINS
     real(dp)                                 :: Q_sim               ! simulated output from the reservoir
 
     ierr=0; message='lake_route/'
+    is_main_loc = .false.
+    if (present(is_mainstem)) is_main_loc = is_mainstem
 
     verbose = .false.
     if(NETOPO_in(segIndex)%REACHID == desireId) verbose = .true.
@@ -94,6 +100,9 @@ CONTAINS
         q_upstream = q_upstream + RCHFLX_out(iRch_ups)%ROUTE(idxRoute)%REACH_Q
       end do
     endif
+
+    call thermal_pre_lake(is_main_loc, segIndex, idxRoute, RPARAM_in, RCHFLX_out, ierr, cmessage)
+    if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
 
     ! no runoff input is added to the lake; the input are only precipitation and evaporation to the lake
     if (verbose) then
@@ -465,6 +474,9 @@ CONTAINS
 !        ierr = 1; message=trim(message)//trim(cmessage);
 !      endif
 !    endif
+
+    call thermal_post_lake(is_main_loc, segIndex, idxRoute, q_upstream, NETOPO_in, RCHFLX_out, ierr, cmessage)
+    if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
 
     call comp_reach_wb(NETOPO_in(segIndex)%REACHID, idxRoute, q_upstream, RCHFLX_out(segIndex)%BASIN_QR(1), RCHFLX_out(segIndex), &
                        verbose, lakeFlag=.true.,tolerance=lakeWBtol)

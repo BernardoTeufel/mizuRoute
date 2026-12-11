@@ -66,6 +66,7 @@ CONTAINS
    ! global vars
    USE globalData
    USE var_lookup
+   USE thermal_state
 
    implicit none
    ! argument variables
@@ -365,6 +366,37 @@ CONTAINS
    call get_toml_val(table, "soluteFlux", meta_rflx(ixRFLX%DWsoluteFlux)%varFile, err, message)
    call get_toml_val(table, "soluteMass", meta_rflx(ixRFLX%DWsoluteMass)%varFile, err, message)
 
+   ! Thermal (stream and lake temperature) options
+   call get_toml_val(table, "is_thermal_sim", is_thermal_sim, err, message)
+   call get_toml_val(table, "dt_hydro", dt_hydro, err, message)
+   call get_toml_val(table, "dz_lake", dz_lake, err, message)
+   call get_toml_val(table, "z_tquv", z_tquv, err, message)
+   call get_toml_val(table, "fname_lake_therm", fname_lake_therm, err, message)
+   call get_toml_val(table, "dname_lake_therm", dname_lake_therm, err, message)
+   call get_toml_val(table, "dname_lev_therm", dname_lev_therm, err, message)
+   call get_toml_val(table, "vname_lake_id", vname_lake_id, err, message)
+   call get_toml_val(table, "vname_lake_lat", vname_lake_lat, err, message)
+   call get_toml_val(table, "vname_lake_z", vname_lake_z, err, message)
+   call get_toml_val(table, "vname_lake_area", vname_lake_area, err, message)
+   call get_toml_val(table, "vname_lake_temp", vname_lake_temp, err, message)
+   call get_toml_val(table, "vname_lake_ice", vname_lake_ice, err, message)
+   call get_toml_val(table, "vname_lake_snow", vname_lake_snow, err, message)
+   call get_toml_val(table, "vname_lake_nlev", vname_lake_nlev, err, message)
+   call get_toml_val(table, "vname_sw_rad", vname_sw_rad, err, message)
+   call get_toml_val(table, "vname_lw_rad", vname_lw_rad, err, message)
+   call get_toml_val(table, "vname_air_temp", vname_air_temp, err, message)
+   call get_toml_val(table, "vname_sp_hum", vname_sp_hum, err, message)
+   call get_toml_val(table, "vname_pressure", vname_pressure, err, message)
+   call get_toml_val(table, "vname_wind", vname_wind, err, message)
+   call get_toml_val(table, "vname_lat_temp", vname_lat_temp, err, message)
+   call get_toml_val(table, "fname_therm_state_in", fname_therm_state_in, err, message)
+   call get_toml_val(table, "out_therm_water_temp", out_therm_water_temp, err, message)
+   call get_toml_val(table, "out_therm_stream_flux", out_therm_stream_flux, err, message)
+   call get_toml_val(table, "out_therm_lake_sfc", out_therm_lake_sfc, err, message)
+   call get_toml_val(table, "out_therm_lake_ice", out_therm_lake_ice, err, message)
+   call get_toml_val(table, "out_therm_lake_flux", out_therm_lake_flux, err, message)
+   call get_toml_val(table, "out_therm_lake_prof", out_therm_lake_prof, err, message)
+
    if (err /= 0) return
 
    call validate_and_finalize_control(err, validation_message)
@@ -379,6 +411,7 @@ CONTAINS
    ! global vars
    USE globalData
    USE var_lookup
+   USE thermal_state
    USE ascii_utils, ONLY: file_open        ! open file (performs a few checks as well)
    USE ascii_utils, ONLY: get_vlines       ! get a list of character strings from non-comment lines
 
@@ -691,6 +724,37 @@ CONTAINS
    case('<bypass_routing_option>'); bypass_routing_option = trim(cData)                        ! routing bypass option: direct_in_place, direct_to_outlet, none
    case('<correct_area>');          read(cData,*,iostat=io_error) correct_area                 ! logical flag: area correction between model and coupler areas.
    case('<ice_runoff>');            read(cData,*,iostat=io_error) ice_runoff                   ! logical flag: true => ice sent to coupler separately from liquid, otherwise combined with liquid
+
+   ! Thermal (stream and lake temperature) options
+   case('<is_thermal_sim>');        read(cData,*,iostat=io_error) is_thermal_sim
+   case('<dt_hydro>');              read(cData,*,iostat=io_error) dt_hydro
+   case('<dz_lake>');               read(cData,*,iostat=io_error) dz_lake
+   case('<z_tquv>');                read(cData,*,iostat=io_error) z_tquv
+   case('<fname_lake_therm>');      fname_lake_therm     = trim(cData)
+   case('<dname_lake_therm>');      dname_lake_therm     = trim(cData)
+   case('<dname_lev_therm>');       dname_lev_therm      = trim(cData)
+   case('<vname_lake_id>');         vname_lake_id        = trim(cData)
+   case('<vname_lake_lat>');        vname_lake_lat       = trim(cData)
+   case('<vname_lake_z>');          vname_lake_z         = trim(cData)
+   case('<vname_lake_area>');       vname_lake_area      = trim(cData)
+   case('<vname_lake_temp>');       vname_lake_temp      = trim(cData)
+   case('<vname_lake_ice>');        vname_lake_ice       = trim(cData)
+   case('<vname_lake_snow>');       vname_lake_snow      = trim(cData)
+   case('<vname_lake_nlev>');       vname_lake_nlev      = trim(cData)
+   case('<vname_sw_rad>');          vname_sw_rad         = trim(cData)
+   case('<vname_lw_rad>');          vname_lw_rad         = trim(cData)
+   case('<vname_air_temp>');        vname_air_temp       = trim(cData)
+   case('<vname_sp_hum>');          vname_sp_hum         = trim(cData)
+   case('<vname_pressure>');        vname_pressure       = trim(cData)
+   case('<vname_wind>');            vname_wind           = trim(cData)
+   case('<vname_lat_temp>');        vname_lat_temp       = trim(cData)
+   case('<fname_therm_state_in>');  fname_therm_state_in = trim(cData)
+   case('<out_therm_water_temp>');  read(cData,*,iostat=io_error) out_therm_water_temp
+   case('<out_therm_stream_flux>'); read(cData,*,iostat=io_error) out_therm_stream_flux
+   case('<out_therm_lake_sfc>');    read(cData,*,iostat=io_error) out_therm_lake_sfc
+   case('<out_therm_lake_ice>');    read(cData,*,iostat=io_error) out_therm_lake_ice
+   case('<out_therm_lake_flux>');   read(cData,*,iostat=io_error) out_therm_lake_flux
+   case('<out_therm_lake_prof>');   read(cData,*,iostat=io_error) out_therm_lake_prof
 
    ! if not in list then keep going
    case default
@@ -1162,7 +1226,15 @@ CONTAINS
         'DWroutedRunoff', 'MCroutedRunoff', 'IRFvolume', 'KWTvolume', 'KWvolume', 'MCvolume', &
         'DWvolume', 'KWfloodVolume', 'KWheight', 'MCfloodVolume', 'MCheight', 'DWfloodVolume', &
         'DWheight', 'localSolute', 'soluteFlux', 'soluteMass', 'KWTinflow', 'IRFinflow', &
-        'KWinflow', 'MCinflow', 'DWinflow')
+        'KWinflow', 'MCinflow', 'DWinflow', &
+        'is_thermal_sim', 'dt_hydro', 'dz_lake', 'z_tquv', 'fname_lake_therm', &
+        'dname_lake_therm', 'dname_lev_therm', 'vname_lake_id', 'vname_lake_lat', &
+        'vname_lake_z', 'vname_lake_area', 'vname_lake_temp', 'vname_lake_ice', &
+        'vname_lake_snow', 'vname_lake_nlev', 'vname_sw_rad', 'vname_lw_rad', &
+        'vname_air_temp', 'vname_sp_hum', 'vname_pressure', 'vname_wind', &
+        'vname_lat_temp', 'fname_therm_state_in', 'out_therm_water_temp', &
+        'out_therm_stream_flux', 'out_therm_lake_sfc', 'out_therm_lake_ice', &
+        'out_therm_lake_flux', 'out_therm_lake_prof')
       is_valid_control_key = .true.
    case default
       is_valid_control_key = .false.

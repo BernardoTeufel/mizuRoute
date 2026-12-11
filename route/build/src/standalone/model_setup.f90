@@ -741,6 +741,7 @@ CONTAINS
    USE read_runoff, ONLY: read_forcing_metadata ! read meta data from runoff data
    USE read_remap,  ONLY: get_remap_data       ! read remap data
    USE ncio_utils,  ONLY: get_variable_ndims   ! get netcdf variable ndims
+   USE thermal_io,  ONLY: thermal_init_forcing ! allocate thermal forcing arrays
 
    implicit none
    ! Argument variables
@@ -812,6 +813,9 @@ CONTAINS
      if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
      runoff_data%basinPrecip(:) = realMissing
    end if
+
+   call thermal_init_forcing(nHRU, ierr, cmessage)
+   if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
 
    ! need to remap runoff to HRUs
    if (is_remap) then

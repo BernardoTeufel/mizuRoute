@@ -55,6 +55,8 @@ CONTAINS
   USE read_runoff,          ONLY: read_forcing_data   ! read forcing variable into data data strucuture
   USE process_remap_module, ONLY: remap_runoff        ! mapping HM runoff to river network HRU runoff (HM_HRU /= RN_HRU)
   USE process_remap_module, ONLY: sort_flux           ! mapping runoff, fluxes based on order of HRUs, Reaches in the network
+  USE thermal_state,        ONLY: is_thermal_sim      ! logical whether thermal simulation is active
+  USE thermal_io,           ONLY: thermal_get_hru_forcing ! read and remap thermal forcing variables
 
   implicit none
   ! Argument variables
@@ -71,6 +73,10 @@ CONTAINS
   if (abs(scale_factor_runoff)<verySmall .and. &
      (abs(offset_value_runoff)<verySmall .or. abs(offset_value_runoff-realmissing)<verySmall)) then  ! not reading runoff data
     runoff_data%basinRunoff = 0._dp ! replacing with zeros
+    if (is_thermal_sim) then
+      call timeMap_sim_forc(tmap_sim_ro, begDatetime, roBegDatetime, dt_ro, iTime, inFileInfo_ro, ierr, cmessage)
+      if(ierr/=0) then; message=trim(message)//trim(cmessage); return; endif
+    end if
   else
     ! time step mapping from runoff time step to simulation time step
     call timeMap_sim_forc(tmap_sim_ro, begDatetime, roBegDatetime, dt_ro, iTime, inFileInfo_ro, ierr, cmessage)
@@ -247,6 +253,9 @@ CONTAINS
                      ierr, cmessage)
     if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
   end if
+
+  call thermal_get_hru_forcing(inFileInfo_ro, tmap_sim_ro, runoff_data, remap_data, ierr, cmessage)
+  if(ierr/=0)then; message=trim(message)//trim(cmessage); return; endif
 
  END SUBROUTINE get_hru_runoff
 
